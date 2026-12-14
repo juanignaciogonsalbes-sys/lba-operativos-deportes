@@ -155,6 +155,29 @@
   }
   dialog::backdrop { background: rgba(0,0,0,.45); }
   dialog h2 { margin: 0 0 4px; font-size: 20px; }
+
+  /* Forma de pago */
+  .pago-quien { margin: 2px 0 16px; }
+  #pago-nombre { font-weight: 800; font-size: 18px; }
+  #pago-dni { color: var(--gris); font-size: 14px; }
+  .pago-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pago-botones .btn { padding: 28px 6px; font-size: 17px; color: #fff; }
+  .btn-efectivo { background: var(--verde); }
+  .btn-transf { background: var(--azul); }
+  .pago-botones .btn.actual { outline: 3px solid var(--negro); outline-offset: 2px; }
+  .btn-link { display: block; width: 100%; background: none; border: 0; color: var(--gris); text-decoration: underline; padding: 16px 0 2px; font-size: 14px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .seg label.seg-op { margin: 0; font-size: 15px; }
+  .seg-op input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg-op span { display: block; text-align: center; padding: 12px 6px; border-radius: 10px; border: 1.5px solid var(--borde); background: #fff; font-weight: 600; }
+  .seg-op input:checked + span { border-color: var(--azul); background: var(--azul-claro); color: var(--azul); }
+  .seg-op input:focus-visible + span { outline: 2px solid var(--azul); }
+  .resumen-pago { font-size: 14px; color: var(--gris); margin: 0 2px 10px; }
+  .resumen-pago .sin { color: var(--rojo); font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .pac .tag.pago { cursor: pointer; }
+  .pac .tag.efectivo { background: var(--verde-claro); color: var(--verde); }
+  .pac .tag.transf { background: var(--azul-claro); color: var(--azul); }
+  .pac .tag.sinpago { background: var(--rojo-claro); color: var(--rojo); }
   dialog .acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
 
   .toast {
@@ -251,6 +274,7 @@
     <button class="btn btn-sec btn-chico oculto" id="b-copiar-rara" style="margin-top:10px">Copiar última lectura no reconocida</button>
 
     <div class="seccion-tit">Pacientes</div>
+    <div class="resumen-pago oculto" id="resumen-pago"></div>
     <input type="text" class="buscar oculto" id="in-buscar" placeholder="Buscar por apellido o DNI">
     <div class="pacientes" id="lista-pac"></div>
 
@@ -313,12 +337,41 @@
     <label for="pac-dni">DNI</label>
     <input type="text" inputmode="numeric" pattern="[0-9.]*" id="pac-dni" autocomplete="off" required>
     <div class="ayuda">Solo números, 7 u 8 dígitos.</div>
+    <label>Forma de pago</label>
+    <div class="seg">
+      <label class="seg-op"><input type="radio" name="pac-pago" value="EFECTIVO"><span>Efectivo</span></label>
+      <label class="seg-op"><input type="radio" name="pac-pago" value="TRANSFERENCIA"><span>Transferencia</span></label>
+    </div>
     <div class="error" id="pac-err"></div>
     <div class="acciones">
       <button type="button" class="btn btn-sec cancelar">Cancelar</button>
       <button class="btn btn-primario" value="ok" id="pac-ok">Guardar</button>
     </div>
   </form>
+</dialog>
+
+<!-- ===== Diálogo: ¿cómo paga? (se abre al cargar un paciente) ===== -->
+<dialog id="d-pago">
+  <h2>¿Cómo paga?</h2>
+  <div class="pago-quien">
+    <div id="pago-nombre"></div>
+    <div id="pago-dni"></div>
+  </div>
+  <div class="pago-botones">
+    <button type="button" class="btn btn-efectivo" data-pago="EFECTIVO">Efectivo</button>
+    <button type="button" class="btn btn-transf" data-pago="TRANSFERENCIA">Transferencia</button>
+  </div>
+  <button type="button" class="btn-link" id="pago-despues">Elegir después</button>
+</dialog>
+
+<!-- ===== Diálogo: faltan formas de pago al exportar ===== -->
+<dialog id="d-falta">
+  <h2>Faltan formas de pago</h2>
+  <p id="falta-txt" style="margin:6px 0 0;color:var(--gris);font-size:15px;line-height:1.4"></p>
+  <div class="acciones">
+    <button type="button" class="btn btn-sec" id="falta-revisar">Revisar</button>
+    <button type="button" class="btn btn-primario" id="falta-igual">Exportar igual</button>
+  </div>
 </dialog>
 
 <script src="dni.js"></script>

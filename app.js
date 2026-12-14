@@ -9,6 +9,10 @@
   // ---------- Datos ----------
   let ops = cargar();
   let opActual = null;
+  let filtroSinPago = false;   // la lista muestra solo los pacientes sin forma de pago
+  let pagoPaciente = null;     // paciente al que se le está preguntando cómo paga
+  let pausaEscaneo = false;    // mientras se pregunta el pago, la cámara no carga otro DNI
+  let refocoLector = false;    // después de preguntar, volver al campo del lector externo
 
   function cargar() {
     try { return JSON.parse(localStorage.getItem(CLAVE)) || []; }
@@ -98,6 +102,24 @@
     const filtro = $("in-buscar").value.trim().toUpperCase();
     $("in-buscar").classList.toggle("oculto", o.pacientes.length < 15);
 
+    // Resumen de cobros: cuántos en efectivo, cuántos por transferencia y cuántos sin dato
+    const nEf = o.pacientes.filter((p) => p.pago === "EFECTIVO").length;
+    const nTr = o.pacientes.filter((p) => p.pago === "TRANSFERENCIA").length;
+    const nSin = o.pacientes.length - nEf - nTr;
+    if (!nSin) filtroSinPago = false;
+    const res = $("resumen-pago");
+    res.innerHTML = "";
+    res.classList.toggle("oculto", !o.pacientes.length);
+    res.appendChild(document.createTextNode("Efectivo: " + nEf + " · Transferencia: " + nTr));
+    if (nSin) {
+      res.appendChild(document.createTextNode(" · "));
+      const s = document.createElement("span");
+      s.className = "sin";
+      s.textContent = "Sin pago: " + nSin + (filtroSinPago ? " (ver todos)" : " (ver)");
+      s.onclick = () => { filtroSinPago = !filtroSinPago; renderOp(); };
+      res.appendChild(s);
+    }
+
     const cont = $("lista-pac");
     cont.innerHTML = "";
     if (!o.pacientes.length) {
@@ -107,6 +129,7 @@
     for (let i = o.pacientes.length - 1; i >= 0; i--) {
       const p = o.pacientes[i];
       if (filtro && !an(p).includes(filtro) && !p.dni.includes(filtro)) continue;
+      if (filtroSinPago && p.pago) continue;
       const fila = document.createElement("div");
       fila.className = "pac";
       fila.innerHTML =
@@ -123,6 +146,12 @@
         if (p.origen === "foto") t.className = "tag";
         dniEl.appendChild(t);
       }
+      // Forma de pago: tocándola se puede cambiar
+      const tp = document.createElement("span");
+      tp.className = "tag pago " + (p.pago === "EFECTIVO" ? "efectivo" : p.pago === "TRANSFERENCIA" ? "transf" : "sinpago");
+      tp.textContent = p.pago === "EFECTIVO" ? "EFECTIVO" : p.pago === "TRANSFERENCIA" ? "TRANSFERENCIA" : "SIN PAGO";
+      tp.onclick = () => pedirPago(p, "lista");
+      dniEl.appendChild(tp);
       const [bEd, bBo] = fila.querySelectorAll("button");
       bEd.onclick = () => abrirDialogoPaciente(p);
       bBo.onclick = () => {
@@ -148,6 +177,38 @@
   document.querySelectorAll("dialog .cancelar").forEach((b) => {
     b.addEventListener("click", () => cerrarDlg(b.closest("dialog").id));
   });
+
+  // ---------- Forma de pago (efectivo / transferencia) ----------
+  // Se pregunta apenas se carga un paciente. El paciente ya queda guardado antes de preguntar,
+  // así que si se elige "después" (o se cierra la app) no se pierde nada.
+  function pedirPago(p, origen) {
+    pagoPaciente = p;
+    pausaEscaneo = true;
+    refocoLector = origen === "lector";
+    $("pago-nombre").textContent = an(p);
+    $("pago-dni").textContent = "DNI " + Number(p.dni).toLocaleString("es-AR");
+    document.querySelectorAll("#d-pago [data-pago]").forEach((b) => b.classList.toggle("actual", b.dataset.pago === p.pago));
+    abrirDlg("d-pago");
+  }
+  function cerrarPago() {
+    pagoPaciente = null;
+    cerrarDlg("d-pago");
+    pausaEscaneo = false;
+    ultimoT = Date.now();            // el mismo DNI todavía frente a la cámara no se vuelve a procesar
+    if (refocoLector) { refocoLector = false; $("in-lector").focus(); }
+  }
+  function elegirPago(valor) {
+    const p = pagoPaciente;
+    if (!p) return;
+    if (valor) { p.pago = valor; guardar(); renderOp(); }
+    cerrarPago();
+  }
+  document.querySelectorAll("#d-pago [data-pago]").forEach((b) => {
+    b.addEventListener("click", () => elegirPago(b.dataset.pago));
+  });
+  $("pago-despues").addEventListener("click", () => elegirPago(null));
+  // Si se cierra con la tecla Esc o el botón atrás, cuenta como "después"
+  $("d-pago").addEventListener("close", () => { if (pagoPaciente) cerrarPago(); });
 
   // ---------- Diálogo operativo ----------
   let editandoOp = null;
@@ -181,10 +242,14 @@
     $("pac-ap").value = p ? p.apellido : "";
     $("pac-no").value = p ? p.nombre : "";
     $("pac-dni").value = p ? p.dni : "";
+    document.querySelectorAll('input[name="pac-pago"]').forEach((r) => { r.checked = !!p && p.pago === r.value; });
     $("pac-err").textContent = "";
     abrirDlg("d-pac");
     if (!p) setTimeout(() => $("pac-ap").focus(), 50);
   }
+  document.querySelectorAll('input[name="pac-pago"]').forEach((r) => {
+    r.addEventListener("change", () => { $("pac-err").textContent = ""; });
+  });
   $("f-pac").addEventListener("submit", (e) => {
     e.preventDefault();
     const ap = DNI.limpiarTexto($("pac-ap").value);
@@ -196,12 +261,18 @@
     const o = op();
     const otro = o.pacientes.find((x) => x.dni === dni && x !== editandoPac);
     if (otro) { err.textContent = "Ese DNI ya está cargado: " + an(otro); return; }
+    const sel = document.querySelector('input[name="pac-pago"]:checked');
+    const pago = sel ? sel.value : "";
+    if (!editandoPac && !pago) { err.textContent = "Elegí cómo paga: efectivo o transferencia."; return; }
     cerrarDlg("d-pac");
     if (editandoPac) {
       editandoPac.apellido = ap; editandoPac.nombre = no; editandoPac.dni = dni;
+      if (pago) editandoPac.pago = pago;
       guardar();
     } else {
-      agregarPaciente({ apellido: ap, nombre: no, dni }, "manual");
+      const r = agregarPaciente({ apellido: ap, nombre: no, dni }, "manual");
+      r.p.pago = pago;
+      guardar();
     }
     renderOp();
   });
@@ -477,6 +548,8 @@
 
   function manejarLectura(texto) {
     const ahora = Date.now();
+    // Mientras se pregunta cómo paga el paciente anterior no se carga otro DNI
+    if (pausaEscaneo) { if (texto === ultimoRaw) ultimoT = ahora; return; }
     // Mientras el mismo código siga a la vista no se procesa de nuevo (ni suena otra vez).
     // Si se aparta más de 2 segundos y se vuelve a mostrar, avisa "ya estaba cargado".
     const mismo = texto === ultimoRaw && ahora - ultimoT < 2000;
@@ -490,9 +563,11 @@
     if (r.estado === "ok") {
       beep("ok");
       aviso("ok", an(r.p), "DNI " + Number(r.p.dni).toLocaleString("es-AR") + " · Paciente #" + op().pacientes.length);
+      pedirPago(r.p, "camara");
     } else if (r.estado === "repetido") {
       beep("rep");
       aviso("rep", "Ya estaba cargado", an(r.p) + " · DNI " + Number(r.p.dni).toLocaleString("es-AR"));
+      if (!r.p.pago) pedirPago(r.p, "camara");   // quedó sin forma de pago: aprovechar para completarla
     } else {
       beep("rep");
       const i = r.info || {};
@@ -516,8 +591,11 @@
       const ok = res.find((x) => x.isValid && x.text);
       if (!ok) { toast("No se encontró el código. Sacá la foto más de cerca y con buena luz."); return; }
       const r = procesarTexto(ok.text, "foto");
-      if (r.estado === "ok") { beep("ok"); toast("✓ " + an(r.p)); }
-      else if (r.estado === "repetido") { beep("rep"); toast("Ya estaba cargado: " + an(r.p)); }
+      if (r.estado === "ok") { beep("ok"); pedirPago(r.p, "foto"); }
+      else if (r.estado === "repetido") {
+        beep("rep");
+        if (r.p.pago) toast("Ya estaba cargado: " + an(r.p)); else pedirPago(r.p, "foto");
+      }
       else if (r.info && r.info.tipo === "url") toast("El QR es un enlace y no trae los datos. Usá carga manual.", 5000);
       else toast("Leí el código pero no reconozco el formato. Usá carga manual o 'Copiar última lectura no reconocida'.", 5000);
     } catch (err) {
@@ -534,8 +612,11 @@
     if (!txt.trim()) return;
     prepararAudio();
     const r = procesarTexto(txt, "escaneo");
-    if (r.estado === "ok") { beep("ok"); toast("✓ " + an(r.p), 1500); }
-    else if (r.estado === "repetido") { beep("rep"); toast("Ya estaba cargado: " + an(r.p)); }
+    if (r.estado === "ok") { beep("ok"); pedirPago(r.p, "lector"); }
+    else if (r.estado === "repetido") {
+      beep("rep");
+      if (r.p.pago) toast("Ya estaba cargado: " + an(r.p)); else pedirPago(r.p, "lector");
+    }
     else { beep("rep"); toast("Lectura inválida. Escaneá de nuevo."); }
   });
 
@@ -546,13 +627,23 @@
     return "Operativo_" + limpio + "_" + o.fecha + ".xlsx";
   }
 
-  async function exportar() {
+  async function exportar(forzar) {
     const o = op();
     if (!o.pacientes.length) { toast("No hay pacientes para exportar."); return; }
     if (typeof XLSX === "undefined") { toast("Falta xlsx.mini.min.js, no se puede armar el Excel."); return; }
-    const filas = [["APELLIDO Y NOMBRE", "DNI"]].concat(o.pacientes.map((p) => [an(p), Number(p.dni)]));
+    // Si faltan formas de pago, preguntar antes (con un diálogo, no con confirm(),
+    // para que "Exportar igual" sea un toque nuevo y el celu deje abrir el menú de compartir).
+    const sin = o.pacientes.filter((p) => !p.pago).length;
+    if (sin && forzar !== true) {
+      $("falta-txt").textContent = (sin === 1 ? "1 paciente no tiene" : sin + " pacientes no tienen") +
+        " la forma de pago cargada. Si exportás igual, esa columna queda vacía para ellos.";
+      abrirDlg("d-falta");
+      return;
+    }
+    const filas = [["APELLIDO Y NOMBRE", "DNI", "FORMA DE PAGO"]]
+      .concat(o.pacientes.map((p) => [an(p), Number(p.dni), p.pago || ""]));
     const ws = XLSX.utils.aoa_to_sheet(filas);
-    ws["!cols"] = [{ wch: 42 }, { wch: 12 }];
+    ws["!cols"] = [{ wch: 42 }, { wch: 12 }, { wch: 18 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Pacientes");
     const datos = XLSX.write(wb, { bookType: "xlsx", type: "array" });
@@ -598,7 +689,14 @@
   $("b-copiar-esc").onclick = copiarRara;
   $("b-copiar-rara").onclick = copiarRara;
   $("b-manual").onclick = () => abrirDialogoPaciente(null);
-  $("b-exportar").onclick = exportar;
+  $("b-exportar").onclick = () => exportar(false);
+  $("falta-igual").onclick = () => { cerrarDlg("d-falta"); exportar(true); };
+  $("falta-revisar").onclick = () => {
+    cerrarDlg("d-falta");
+    filtroSinPago = true;
+    renderOp();
+    $("resumen-pago").scrollIntoView({ block: "start" });
+  };
   $("b-renombrar").onclick = () => abrirDialogoOp(op());
   $("in-buscar").addEventListener("input", renderOp);
   $("b-borrar-op").onclick = () => {

@@ -8,8 +8,9 @@ App web instalable (PWA). Funciona **sin internet** una vez instalada y anda en 
 - **Sacar foto del DNI**: respaldo por si el escaneo en vivo cuesta (poca luz, celular viejo).
 - **Carga manual**: para DNI en libreta o con el código dañado. Valida que el DNI tenga 7 u 8 números y que no esté repetido.
 - **Lector externo**: si conectás un lector 2D Bluetooth (modo teclado), tocás el campo y escaneás.
+- **Forma de pago**: al cargar un paciente (cámara, foto, lector o carga manual) pregunta **¿Cómo paga? Efectivo / Transferencia**. Si no se sabe todavía, se puede tocar *Elegir después* y completarlo desde la lista (tocando la etiqueta de cada paciente). Arriba de la lista se ve el resumen de cuántos pagan en efectivo y cuántos por transferencia. Al exportar, si falta alguno, avisa.
 - Todo en MAYÚSCULAS y sin tildes, como figura en el DNI (se mantiene la Ñ).
-- **Exportar Excel**: dos columnas, `APELLIDO Y NOMBRE` | `DNI`. En el celu se abre el menú para compartir (WhatsApp, Mail, Archivos).
+- **Exportar Excel**: tres columnas, `APELLIDO Y NOMBRE` | `DNI` | `FORMA DE PAGO`. En el celu se abre el menú para compartir (WhatsApp, Mail, Archivos).
 - Los datos quedan guardados en el celu aunque se cierre la app. Al borrar un operativo, la app avisa si todavía no se exportó.
 
 ## DNI nuevo (con QR)
